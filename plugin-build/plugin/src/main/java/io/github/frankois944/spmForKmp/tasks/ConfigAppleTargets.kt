@@ -42,6 +42,7 @@ import io.github.frankois944.spmForKmp.tasks.utils.sharedResolveDirectory
 import io.github.frankois944.spmForKmp.utils.ExperimentalSpmForKmpFeature
 import io.github.frankois944.spmForKmp.utils.compareVersions
 import org.gradle.api.Project
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.internal.extensions.stdlib.capitalized
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
@@ -59,6 +60,7 @@ internal fun Project.configAppleTargets(
     cInteropTaskNamesWithDefFile: MutableMap<String, File>,
     cInteropTaskNamesWithProducerTask: MutableMap<String, TaskProvider<*>>,
     cInteropTaskNamesWithExportTask: MutableMap<String, TaskProvider<*>>,
+    swiftBuildProductsByTarget: MutableMap<AppleCompileTarget, ConfigurableFileCollection>,
     swiftPackageEntry: PackageRootDefinitionExtension,
     packageDirectoriesConfig: PackageDirectoriesConfig,
 ) {
@@ -156,6 +158,14 @@ internal fun Project.configAppleTargets(
                     packageDirectoriesConfig = packageDirectoriesConfig,
                 )
             }
+
+        // The accessor of `Bundle.module` the Swift Build engine generates only looks next to a
+        // test executable, see CopyTestPackageResourcesTask.
+        if (resolveBuildSystem(swiftPackageEntry).usesSwiftBuildEngine()) {
+            swiftBuildProductsByTarget
+                .getOrPut(cinteropTarget) { objects.fileCollection() }
+                .from(files(targetBuildDir).builtBy(compileTask))
+        }
 
         // mustRunAfter (not dependsOn) so we get correct ordering when both targets are in the
         // build graph, without forcing unrelated targets to compile in a single-target build.

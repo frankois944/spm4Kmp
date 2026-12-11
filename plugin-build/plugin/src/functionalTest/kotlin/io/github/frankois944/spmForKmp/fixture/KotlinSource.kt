@@ -7,6 +7,7 @@ class KotlinSource private constructor(
     val className: String,
     val imports: List<String>,
     @param:Language("kotlin") val content: String,
+    val sourceSet: String,
 ) {
     companion object {
         fun of(
@@ -14,7 +15,8 @@ class KotlinSource private constructor(
             className: String = "Test",
             imports: List<String> = emptyList(),
             @Language("kotlin") content: String = "class EmptyTest",
-        ): KotlinSource = KotlinSource(packageName, className, imports, content)
+            sourceSet: String = "appleMain",
+        ): KotlinSource = KotlinSource(packageName, className, imports, content, sourceSet)
 
         fun default() =
             of(
