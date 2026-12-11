@@ -49,4 +49,11 @@ public enum class SpmBuildSystem {
             NATIVE, SWIFTBUILD -> name.lowercase()
             XCODEBUILD -> null
         }
+
+    /** Whether the package is built by the Swift Build engine, [SWIFTBUILD] or [XCODEBUILD]. */
+    internal fun usesSwiftBuildEngine(): Boolean =
+        when (this) {
+            NATIVE -> false
+            SWIFTBUILD, XCODEBUILD -> true
+        }
 }

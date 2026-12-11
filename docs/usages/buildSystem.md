@@ -106,7 +106,7 @@ xcodebuild builds with the Xcode selected by `xcode-select`, or by `DEVELOPER_DI
 
 ## Requirements of the Swift Build engine
 
-`swiftbuild` and `xcodebuild` are stricter than `native` in three ways.
+`swiftbuild` and `xcodebuild` are stricter than `native` in two ways.
 
 **Deployment targets.** They fail the build when a deployment target is below what the installed
 SDK supports, where `native` built it anyway. The plugin reads that floor from the SDK and warns
@@ -114,19 +114,6 @@ while you are still on `native`, so a deployment target to raise shows up before
 
 **`watchosArm32`.** The watchOS SDK of Xcode 27 can no longer build for `armv7k`, whatever the
 deployment target. Build `watchosArm32` with an older Xcode, or drop it.
-
-**Package resources in Kotlin tests.** A package with resources reaches them through
-`Bundle.module`, an accessor SwiftPM generates. Under `native`, it falls back to the absolute path
-of the bundle in the build directory. The Swift Build engine generates another one, the same for
-`swiftbuild` and `xcodebuild`, with no such fallback: it only looks in the resources of the running
-app, in those of the framework holding the code, and next to the executable.
-
-An app is fine when its Xcode build phase runs the plugin (`embedAndSignAppleFrameworkForXcode`):
-the plugin copies the bundles into it (see
-[Bundle Resources](../bridge.md#bundle-resources-since-v190)). A Kotlin/Native test executable
-(`iosSimulatorArm64Test` and the like) gets no copy, so a test that reads a resource, of a
-dependency or of your own bridge, stops with `unable to find bundle named <Package>_<Target>`.
-Keep those tests on `native`.
 
 ## Where things are built
 
@@ -145,3 +132,17 @@ For example, `iosSimulatorArm64` in release lands in `scratch/iosSimulatorArm64/
 with `xcodebuild`. The SDK suffix is left out for macOS (`Products/Release`).
 
 Building targets in separate directories also lets Gradle build them in parallel.
+
+## Package resources in Kotlin tests
+
+A package with resources reaches them through `Bundle.module`, an accessor SwiftPM generates.
+Under `native`, it falls back to the bundle's absolute path in the build directory. The Swift
+Build engine generates another one, with no such fallback: it only looks in the resources of the
+running app, in those of the framework holding the code, and next to the executable.
+
+An app gets the bundles from its Xcode build phase (see
+[Bundle Resources](../bridge.md#bundle-resources-since-v190)). For a Kotlin/Native test
+executable (`iosSimulatorArm64Test` and the like), the plugin copies the executable, with the
+bundles of the packages it links, into `build/spmKmpPlugin/testBinaries/<target>/<binary>/`, and
+the test task runs that copy. A Kotlin/Native executable you build and run yourself
+(`binaries.executable()`) gets no such copy: put the bundles of the products directory next to it.
