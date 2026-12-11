@@ -9,7 +9,6 @@ import io.github.frankois944.spmForKmp.operations.getSDKPath
 import io.github.frankois944.spmForKmp.operations.printExecLogs
 import io.github.frankois944.spmForKmp.operations.staticLibraryObjects
 import io.github.frankois944.spmForKmp.operations.supportedBuildSystems
-import io.github.frankois944.spmForKmp.operations.xcodeVersionOutput
 import io.github.frankois944.spmForKmp.operations.xcodebuildEnvironment
 import io.github.frankois944.spmForKmp.operations.xcodebuildRequirementsError
 import io.github.frankois944.spmForKmp.tasks.utils.TaskTracer
@@ -307,17 +306,9 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
         }
     }
 
-    /** Stops the build when this Kotlin or Xcode is too old for xcodebuild. */
-    private fun checkXcodeBuildRequirements(
-        environment: Map<String, String>,
-        tracer: TaskTracer,
-    ) {
-        tracer.trace("checkRequirements") {
-            xcodebuildRequirementsError(
-                kotlinVersion = kotlinVersion.get(),
-                xcodeVersionOutput = execOps.xcodeVersionOutput(environment, logger),
-            )?.let { throw GradleException(it) }
-        }
+    /** Stops the build when this Kotlin is too old for xcodebuild. */
+    private fun checkXcodeBuildRequirements() {
+        xcodebuildRequirementsError(kotlinVersion.get())?.let { throw GradleException(it) }
     }
 
     /**
@@ -328,8 +319,7 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
      * the target's scratch directory, which is xcodebuild's derived data directory.
      */
     private fun buildWithXcodebuild(tracer: TaskTracer) {
-        val environment = xcodebuildEnvironment(System.getenv(), toolchain.orNull)
-        checkXcodeBuildRequirements(environment, tracer)
+        checkXcodeBuildRequirements()
         if (swiftBinPath.isPresent) {
             logger.warn(
                 "spmForKmp: swiftBinPath is not used to build {} with xcodebuild, only to resolve the package.",
@@ -356,7 +346,7 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
                     it.executable = "xcrun"
                     it.workingDir = File(workingDir.get())
                     it.args = args
-                    it.setEnvironment(environment)
+                    it.setEnvironment(xcodebuildEnvironment(System.getenv(), toolchain.orNull))
                     it.standardOutput = standardOutput
                     it.errorOutput = errorOutput
                     it.isIgnoreExitValue = true

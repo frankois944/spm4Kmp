@@ -8,7 +8,7 @@ doing the build.
 | --- | --- | --- | --- |
 | `NATIVE` | `swift build --build-system native` | SwiftPM's original build system, deprecated upstream since Swift 6.4 | always — **the default** |
 | `SWIFTBUILD` | `swift build --build-system swiftbuild` | Swift Build, SwiftPM's default since Swift 6.4 (Xcode 27) | 1.10.0 |
-| `XCODEBUILD` | `xcodebuild build` | Swift Build, driven by Xcode the way it builds a package for an app | 1.11.0, with Kotlin 2.4.0 and Xcode 27 or later |
+| `XCODEBUILD` | `xcodebuild build` | Swift Build, driven by Xcode the way it builds a package for an app | 1.11.0, with Kotlin 2.4.0 or later |
 
 Whichever you pick, the dependencies are resolved the same way, with `swift package resolve`.
 
@@ -68,11 +68,11 @@ and warns.
 engine as `swiftbuild`, so the modules, headers and resource bundles it produces are the same. Use
 it to build your bridge with exactly the toolchain and settings of your Xcode installation.
 
-!!! warning "Kotlin 2.4.0 and Xcode 27 or later"
+!!! warning "Kotlin 2.4.0 or later"
 
-    `xcodebuild` needs both. With an older Kotlin or Xcode, the build stops with an error naming
-    the version to upgrade, rather than building something cinterop cannot import: with Kotlin
-    2.2 and Xcode 26, cinterop fails on module redefinitions. `native` and `swiftbuild` keep
+    `xcodebuild` needs Kotlin 2.4.0 or later. With an older one, cinterop cannot import what
+    xcodebuild built (it fails on module redefinitions), so the build stops right away with an
+    error asking to upgrade Kotlin or to pick another build system. `native` and `swiftbuild` keep
     working with Kotlin 2.2.20 and later.
 
 The plugin builds the scheme of the generated package, named after the cinterop, once per target:
