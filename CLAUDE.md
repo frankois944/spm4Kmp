@@ -63,6 +63,8 @@ Per Apple target:
 
 Plus `generateExportableSwiftPackage` (per package, `mustRunAfter` the compile tasks): the manifest of dependencies the Xcode consumer project must add.
 
+Plus, for targets with a package built by the Swift Build engine (`swiftbuild`/`xcodebuild`), `CopyPackageResourcesTo<Binary><Target>` per Kotlin/Native test binary: copies the test executable and the packages' `*.bundle` into `build/spmKmpPlugin/testBinaries/`, and the test task runs that copy — the engine's `Bundle.module` accessor only looks next to the executable, and writing into the link task's output directory would overlap.
+
 The plugin only configures cinterop tasks it owns (by name or `cinterop<InternalName>` prefix); foreign cinterops are left untouched (`ForeignCinteropTest`). On non-macOS hosts, cinterops get a fake `.def` file instead of the task chain.
 
 ### Key packages (`io.github.frankois944.spmForKmp`)

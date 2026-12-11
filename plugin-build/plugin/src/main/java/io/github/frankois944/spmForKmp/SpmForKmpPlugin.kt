@@ -6,6 +6,7 @@ import io.github.frankois944.spmForKmp.config.AppleCompileTarget
 import io.github.frankois944.spmForKmp.config.NewPublicationInteroperabilityFeature
 import io.github.frankois944.spmForKmp.config.PackageDirectoriesConfig
 import io.github.frankois944.spmForKmp.definition.PackageRootDefinitionExtension
+import io.github.frankois944.spmForKmp.tasks.apple.copyTestPackageResources.configureTestExecutableResources
 import io.github.frankois944.spmForKmp.tasks.checkExistCInteropTask
 import io.github.frankois944.spmForKmp.tasks.configAppleTargets
 import io.github.frankois944.spmForKmp.tasks.createCInteropTask
@@ -17,6 +18,7 @@ import org.gradle.api.GradleException
 import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.reflect.TypeOf
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.internal.extensions.stdlib.capitalized
@@ -39,6 +41,7 @@ internal const val TASK_GENERATE_CINTEROP_DEF: String = "generateCInteropDefinit
 internal const val TASK_GENERATE_EXPORTABLE_PACKAGE: String = "generateExportableSwiftPackage"
 internal const val TASK_GENERATE_REGISTRY_FILE: String = "generateRegistryFilePackage"
 internal const val TASK_COPY_PACKAGE_RESOURCES: String = "CopyPackageResources"
+internal const val TASK_COPY_TEST_PACKAGE_RESOURCES: String = "CopyPackageResourcesTo"
 internal const val SPM_TRACE_NAME: String = "spmForKmpTrace"
 internal const val SPM_ARTIFACTS_DIR_NAME: String = "artifacts"
 internal const val SPM_CHECKOUTS_DIR_NAME: String = "checkouts"
@@ -70,6 +73,8 @@ public abstract class SpmForKmpPlugin : Plugin<Project> {
                 val cInteropTaskNamesWithProducerTask = mutableMapOf<String, TaskProvider<*>>()
                 // Contains the exported-package task linked with the cinterop task name
                 val cInteropTaskNamesWithExportTask = mutableMapOf<String, TaskProvider<*>>()
+                // Contains the products directories built by the Swift Build engine, by target
+                val swiftBuildProductsByTarget = mutableMapOf<AppleCompileTarget, ConfigurableFileCollection>()
                 val entries = (swiftPackageEntries + project.swiftContainer()).toSet()
                 createMissingCinteropTask(entries)
                 if (entries.any { entry -> entry.newPublicationInteroperabilityFeature }) {
@@ -114,6 +119,7 @@ public abstract class SpmForKmpPlugin : Plugin<Project> {
                         cInteropTaskNamesWithDefFile = cInteropTaskNamesWithDefFile,
                         cInteropTaskNamesWithProducerTask = cInteropTaskNamesWithProducerTask,
                         cInteropTaskNamesWithExportTask = cInteropTaskNamesWithExportTask,
+                        swiftBuildProductsByTarget = swiftBuildProductsByTarget,
                         swiftPackageEntry = swiftPackageEntry,
                         packageDirectoriesConfig =
                             PackageDirectoriesConfig(
@@ -126,6 +132,8 @@ public abstract class SpmForKmpPlugin : Plugin<Project> {
                             ),
                     )
                 }
+
+                configureTestExecutableResources(swiftBuildProductsByTarget)
 
                 // link the main definition File
                 val ownedTaskPrefixes = entries.map { entry -> "cinterop" + entry.internalName.capitalized() }

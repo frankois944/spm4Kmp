@@ -104,7 +104,7 @@ spmforkmp.enableTracing=true
                         ${source.content}
                         """.trimIndent(),
                     ).withPath(source.packageName, source.className)
-                    .withSourceSet("appleMain")
+                    .withSourceSet(source.sourceSet)
                     .build(),
             )
         }

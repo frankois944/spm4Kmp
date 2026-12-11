@@ -211,13 +211,3 @@ kotlin {
         }
     }
 }
-
-// A Kotlin/Native test executable cannot reach the resources of a package (`Bundle.module`) built
-// by the Swift Build engine, as the accessor it generates has no fallback to the build directory:
-// https://spmforkmp.eu/usages/buildSystem/#requirements-of-the-swift-build-engine
-if (spmBuildSystem != "native") {
-    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-        filter.excludeTestsMatching("com.example.IosTest.getResourceFromPackageTest")
-        filter.excludeTestsMatching("com.example.IosTest.getFileContentFromBridgeTest")
-    }
-}
