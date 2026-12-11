@@ -116,12 +116,17 @@ while you are still on `native`, so a deployment target to raise shows up before
 deployment target. Build `watchosArm32` with an older Xcode, or drop it.
 
 **Package resources in Kotlin tests.** A package with resources reaches them through
-`Bundle.module`. Under `native`, that accessor also falls back to the absolute path of the bundle
-in the build directory. The Swift Build engine has no such fallback: it only looks next to the
-running app or framework. Your app is fine, because the plugin copies the bundles into it (see
-[Bundle Resources](../bridge.md#bundle-resources-since-v190)). A Kotlin/Native test executable (`iosSimulatorArm64Test`
-and the like) gets no copy, so a test that loads a resource, of a dependency or of your own
-bridge, fails with `unable to find bundle named <Package>_<Target>`. Keep those tests on `native`.
+`Bundle.module`, an accessor SwiftPM generates. Under `native`, it falls back to the absolute path
+of the bundle in the build directory. The Swift Build engine generates another one, the same for
+`swiftbuild` and `xcodebuild`, with no such fallback: it only looks in the resources of the running
+app, in those of the framework holding the code, and next to the executable.
+
+An app is fine when its Xcode build phase runs the plugin (`embedAndSignAppleFrameworkForXcode`):
+the plugin copies the bundles into it (see
+[Bundle Resources](../bridge.md#bundle-resources-since-v190)). A Kotlin/Native test executable
+(`iosSimulatorArm64Test` and the like) gets no copy, so a test that reads a resource, of a
+dependency or of your own bridge, stops with `unable to find bundle named <Package>_<Target>`.
+Keep those tests on `native`.
 
 ## Where things are built
 
