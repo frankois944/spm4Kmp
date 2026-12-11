@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `spmForKmp` is a Gradle plugin (ID `io.github.frankois944.spmForKmp`) that integrates Swift Package Manager dependencies into Kotlin Multiplatform projects targeting Apple platforms, and bridges user Swift code to Kotlin via cinterop. It replaces the deprecated CocoaPods plugin. Docs: https://spmforkmp.eu/
 
-Building and testing requires **macOS with Xcode** (the plugin shells out to `swift`/`xcodebuild`). CI runs on `macos-latest` with Xcode 26 and JDK 21; bytecode targets Java 17.
+Building and testing requires **macOS with Xcode** (the plugin shells out to `swift`/`xcodebuild`). CI runs on `macos-latest` with Xcode 26 and JDK 21; bytecode targets Java 17. The `gradle (xcodebuild)` job runs the example and functional tests with `xcodebuild` on the `xcode-27` runner with Kotlin 2.4.20, the oldest Xcode and Kotlin `xcodebuild` supports (`operations/XcodeBuildRequirements.kt`); `gradle/libs.versions.toml` stays on Kotlin 2.2.20, the plugin's minimum.
 
 ## Repository layout
 

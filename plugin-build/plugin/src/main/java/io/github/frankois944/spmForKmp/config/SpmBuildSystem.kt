@@ -36,6 +36,8 @@ public enum class SpmBuildSystem {
      * The dependencies are still resolved by `swift package resolve`, and xcodebuild reads that
      * resolution where it is. `swiftBinPath`, `sharedConfigPath` and `sharedSecurityPath` have no
      * xcodebuild counterpart and only apply to the resolution.
+     *
+     * Needs Kotlin 2.4.0 and Xcode 27 or later: the build stops with an error on older ones.
      */
     XCODEBUILD,
     ;
