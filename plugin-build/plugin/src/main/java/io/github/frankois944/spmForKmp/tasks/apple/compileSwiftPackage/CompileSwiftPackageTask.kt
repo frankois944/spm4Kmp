@@ -2,12 +2,19 @@ package io.github.frankois944.spmForKmp.tasks.apple.compileSwiftPackage
 
 import io.github.frankois944.spmForKmp.config.AppleCompileTarget
 import io.github.frankois944.spmForKmp.config.SpmBuildSystem
+import io.github.frankois944.spmForKmp.operations.XcodeBuildRequest
+import io.github.frankois944.spmForKmp.operations.archiveStaticLibrary
+import io.github.frankois944.spmForKmp.operations.arguments
 import io.github.frankois944.spmForKmp.operations.getSDKPath
 import io.github.frankois944.spmForKmp.operations.printExecLogs
+import io.github.frankois944.spmForKmp.operations.staticLibraryObjects
 import io.github.frankois944.spmForKmp.operations.supportedBuildSystems
+import io.github.frankois944.spmForKmp.operations.xcodebuildEnvironment
 import io.github.frankois944.spmForKmp.tasks.utils.TaskTracer
 import io.github.frankois944.spmForKmp.tasks.utils.linkSharedResolveEntries
+import io.github.frankois944.spmForKmp.tasks.utils.spmBuildLayout
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
@@ -57,6 +64,13 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
     @get:Input
     abstract val cinteropTarget: Property<AppleCompileTarget>
 
+    /**
+     * The library product of the package: the scheme `xcodebuild` builds, and the
+     * `lib<Product>.a` the plugin archives for it.
+     */
+    @get:Input
+    abstract val productName: Property<String>
+
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val packageSwift: RegularFileProperty
@@ -69,8 +83,8 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
     abstract val buildSystem: Property<SpmBuildSystem>
 
     /**
-     * The scratch directory this target is built into. Under `swiftbuild` it is one directory per
-     * target, see [io.github.frankois944.spmForKmp.tasks.utils.targetScratchDirectory].
+     * The scratch directory this target is built into. Under `swiftbuild` and `xcodebuild` it is
+     * one directory per target, see [io.github.frankois944.spmForKmp.tasks.utils.targetScratchDirectory].
      */
     @get:Input
     abstract val packageScratchDir: Property<String>
@@ -145,7 +159,7 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
      */
     private fun selectBuildSystem(): String? {
         val available = execOps.supportedBuildSystems(swiftBinPath.orNull, toolchain.orNull, logger)
-        val requested = buildSystem.get().flagValue()
+        val requested = checkNotNull(buildSystem.get().flagValue()) { "${buildSystem.get()} does not build with swift" }
         val selected =
             when {
                 available.isEmpty() -> null
@@ -165,7 +179,6 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
         return selected
     }
 
-    @Suppress("LongMethod")
     @TaskAction
     fun compilePackage() {
         val tracer =
@@ -182,90 +195,10 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
                 prepareWorkingDir()
             }
 
-            // Point this target's scratch directory at the shared resolution, so SwiftPM reuses
-            // the checkouts instead of creating a working copy per target.
-            tracer.trace("linkSharedResolveEntries") {
-                linkSharedResolveEntries(
-                    targetScratchDir = File(packageScratchDir.get()),
-                    sharedResolveDir = File(sharedResolveDir.get()),
-                    logger = logger,
-                )
-            }
-
-            val selected =
-                tracer.trace("probeBuildSystems") {
-                    selectBuildSystem()
-                }
-
-            val args =
-                buildList {
-                    if (swiftBinPath.orNull == null) {
-                        toolchain.orNull?.let {
-                            add("--toolchain")
-                            add(it)
-                        }
-                        add("--sdk")
-                        add("macosx")
-                        add("swift")
-                    }
-                    add("build")
-                    add("-q")
-                    selected?.let { engine ->
-                        add("--build-system")
-                        add(engine)
-                    }
-                    add("--sdk")
-                    tracer.trace("getSDKPath") {
-                        add(execOps.getSDKPath(cinteropTarget.get(), logger))
-                    }
-                    add("--triple")
-                    add(cinteropTarget.get().triple(osVersion.orNull.orEmpty()))
-                    add("--scratch-path")
-                    add(packageScratchDir.get())
-                    add("-c")
-                    add(if (debugMode.get()) "debug" else "release")
-                    add("--jobs")
-                    add(Runtime.getRuntime().availableProcessors().toString())
-                    sharedCacheDir.orNull?.let {
-                        add("--cache-path")
-                        add(it)
-                    }
-                    sharedConfigDir.orNull?.let {
-                        add("--config-path")
-                        add(it)
-                    }
-                    sharedSecurityDir.orNull?.let {
-                        add("--security-path")
-                        add(it)
-                    }
-                    add("--disable-index-store")
-                    add("-debug-info-format")
-                    add("none")
-                }
-
-            val standardOutput = ByteArrayOutputStream()
-            val errorOutput = ByteArrayOutputStream()
-            tracer.trace("build") {
-                execOps
-                    .exec {
-                        it.executable = swiftBinPath.orNull ?: "xcrun"
-                        it.workingDir = File(workingDir.get())
-                        it.args = args
-                        it.standardOutput = standardOutput
-                        it.errorOutput = errorOutput
-                        it.isIgnoreExitValue = true
-                        toolchain.orNull?.let { toolchain ->
-                            it.environment("TOOLCHAINS", toolchain)
-                        }
-                    }.also {
-                        logger.printExecLogs(
-                            "buildPackage",
-                            args,
-                            it.exitValue != 0,
-                            standardOutput,
-                            errorOutput,
-                        )
-                    }
+            if (buildSystem.get() == SpmBuildSystem.XCODEBUILD) {
+                buildWithXcodebuild(tracer)
+            } else {
+                buildWithSwift(tracer)
             }
 
             tracer.trace("dereferenceSymlinks") {
@@ -273,6 +206,164 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
             }
         }
         tracer.writeHtmlReport()
+    }
+
+    @Suppress("LongMethod")
+    private fun buildWithSwift(tracer: TaskTracer) {
+        // Point this target's scratch directory at the shared resolution, so SwiftPM reuses
+        // the checkouts instead of creating a working copy per target.
+        tracer.trace("linkSharedResolveEntries") {
+            linkSharedResolveEntries(
+                targetScratchDir = File(packageScratchDir.get()),
+                sharedResolveDir = File(sharedResolveDir.get()),
+                logger = logger,
+            )
+        }
+
+        val selected =
+            tracer.trace("probeBuildSystems") {
+                selectBuildSystem()
+            }
+
+        val args =
+            buildList {
+                if (swiftBinPath.orNull == null) {
+                    toolchain.orNull?.let {
+                        add("--toolchain")
+                        add(it)
+                    }
+                    add("--sdk")
+                    add("macosx")
+                    add("swift")
+                }
+                add("build")
+                add("-q")
+                selected?.let { engine ->
+                    add("--build-system")
+                    add(engine)
+                }
+                add("--sdk")
+                tracer.trace("getSDKPath") {
+                    add(execOps.getSDKPath(cinteropTarget.get(), logger))
+                }
+                add("--triple")
+                add(cinteropTarget.get().triple(osVersion.orNull.orEmpty()))
+                add("--scratch-path")
+                add(packageScratchDir.get())
+                add("-c")
+                add(if (debugMode.get()) "debug" else "release")
+                add("--jobs")
+                add(Runtime.getRuntime().availableProcessors().toString())
+                sharedCacheDir.orNull?.let {
+                    add("--cache-path")
+                    add(it)
+                }
+                sharedConfigDir.orNull?.let {
+                    add("--config-path")
+                    add(it)
+                }
+                sharedSecurityDir.orNull?.let {
+                    add("--security-path")
+                    add(it)
+                }
+                add("--disable-index-store")
+                add("-debug-info-format")
+                add("none")
+            }
+
+        val standardOutput = ByteArrayOutputStream()
+        val errorOutput = ByteArrayOutputStream()
+        tracer.trace("build") {
+            execOps
+                .exec {
+                    it.executable = swiftBinPath.orNull ?: "xcrun"
+                    it.workingDir = File(workingDir.get())
+                    it.args = args
+                    it.standardOutput = standardOutput
+                    it.errorOutput = errorOutput
+                    it.isIgnoreExitValue = true
+                    toolchain.orNull?.let { toolchain ->
+                        it.environment("TOOLCHAINS", toolchain)
+                    }
+                }.also {
+                    logger.printExecLogs(
+                        "buildPackage",
+                        args,
+                        it.exitValue != 0,
+                        standardOutput,
+                        errorOutput,
+                    )
+                }
+        }
+    }
+
+    /**
+     * Builds the package's scheme with `xcodebuild`, then archives what it built into the static
+     * library `swift build` would have linked.
+     *
+     * The dependencies are read from the shared resolution in place, so nothing is linked into
+     * the target's scratch directory, which is xcodebuild's derived data directory.
+     */
+    private fun buildWithXcodebuild(tracer: TaskTracer) {
+        if (swiftBinPath.isPresent) {
+            logger.warn(
+                "spmForKmp: swiftBinPath is not used to build {} with xcodebuild, only to resolve the package.",
+                cinteropTarget.get(),
+            )
+        }
+        val args =
+            XcodeBuildRequest(
+                scheme = productName.get(),
+                target = cinteropTarget.get(),
+                osVersion = osVersion.orNull,
+                debug = debugMode.get(),
+                derivedDataPath = packageScratchDir.get(),
+                clonedSourcePackagesDir = sharedResolveDir.get(),
+                toolchain = toolchain.orNull,
+                packageCachePath = sharedCacheDir.orNull,
+            ).arguments()
+
+        val standardOutput = ByteArrayOutputStream()
+        val errorOutput = ByteArrayOutputStream()
+        tracer.trace("build") {
+            execOps
+                .exec {
+                    it.executable = "xcrun"
+                    it.workingDir = File(workingDir.get())
+                    it.args = args
+                    it.setEnvironment(xcodebuildEnvironment(System.getenv(), toolchain.orNull))
+                    it.standardOutput = standardOutput
+                    it.errorOutput = errorOutput
+                    it.isIgnoreExitValue = true
+                }.also {
+                    logger.printExecLogs(
+                        "buildPackage",
+                        args,
+                        it.exitValue != 0,
+                        standardOutput,
+                        errorOutput,
+                    )
+                }
+        }
+
+        tracer.trace("archiveStaticLibrary") {
+            val productsDirectory =
+                spmBuildLayout(
+                    buildSystem = buildSystem.get(),
+                    packageScratchDir = File(packageScratchDir.get()),
+                    target = cinteropTarget.get(),
+                    buildMode = if (debugMode.get()) "debug" else "release",
+                ).productsDirectory
+            val objects = staticLibraryObjects(productsDirectory)
+            if (objects.isEmpty()) {
+                throw GradleException("spmForKmp: xcodebuild built no object file in ${productsDirectory.path}")
+            }
+            execOps.archiveStaticLibrary(
+                objects = objects,
+                output = productsDirectory.resolve("lib${productName.get()}.a"),
+                logger = logger,
+            )
+        }
     }
 
     /**

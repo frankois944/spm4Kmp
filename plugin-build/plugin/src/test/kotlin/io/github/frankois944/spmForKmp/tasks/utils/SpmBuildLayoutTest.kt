@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 /**
  * The paths asserted here were read off real scratch directories produced by Swift 6.4
- * (Xcode 27), for both build systems.
+ * (Xcode 27), for every build system.
  */
 class SpmBuildLayoutTest {
     private val scratch = File("/tmp/scratch")
@@ -53,6 +53,57 @@ class SpmBuildLayoutTest {
         assertEquals(
             File("/tmp/scratch/out/Products/Release"),
             layoutOf(SpmBuildSystem.SWIFTBUILD, AppleCompileTarget.macosArm64).productsDirectory,
+        )
+    }
+
+    /**
+     * xcodebuild runs the same engine as swiftbuild: the derived data directory holds the same
+     * tree, under `Build/` rather than `out/`.
+     */
+    @Test
+    fun `xcodebuild lays its derived data out like swiftbuild under Build`() {
+        assertEquals(
+            File("/tmp/scratch/Build/Products/Release-iphonesimulator"),
+            layoutOf(SpmBuildSystem.XCODEBUILD, AppleCompileTarget.iosSimulatorArm64).productsDirectory,
+        )
+        assertEquals(
+            File("/tmp/scratch/Build/Products/Debug-appletvos"),
+            layoutOf(SpmBuildSystem.XCODEBUILD, AppleCompileTarget.tvosArm64, "debug").productsDirectory,
+        )
+        assertEquals(
+            File("/tmp/scratch/Build/Products/Release"),
+            layoutOf(SpmBuildSystem.XCODEBUILD, AppleCompileTarget.macosArm64).productsDirectory,
+        )
+    }
+
+    @Test
+    fun `xcodebuild declares the generated module maps as a compile output`() {
+        assertEquals(
+            listOf(
+                File("/tmp/scratch/Build/Products/Release-watchsimulator"),
+                File("/tmp/scratch/Build/Intermediates.noindex/GeneratedModuleMaps-watchsimulator"),
+            ),
+            layoutOf(SpmBuildSystem.XCODEBUILD, AppleCompileTarget.watchosSimulatorArm64).compileOutputDirectories(),
+        )
+    }
+
+    @Test
+    fun `xcodebuild discovers modules from the generated module maps`() {
+        val root = Files.createTempDirectory("xcodebuild-layout").toFile()
+        val maps = root.resolve("Build/Intermediates.noindex/GeneratedModuleMaps")
+        maps.mkdirs()
+        maps.resolve("mybridge.modulemap").writeText("module mybridge {}")
+        maps.resolve("mybridge-Swift.h").writeText("")
+        root.resolve("Build/Products/Release").mkdirs()
+
+        val layout = layoutOf(SpmBuildSystem.XCODEBUILD, AppleCompileTarget.macosArm64, root = root)
+        val modules = layout.builtModules()
+
+        assertEquals(listOf("mybridge"), modules.map { it.name })
+        assertEquals(listOf(maps), modules.single().headerSearchPaths)
+        assertEquals(
+            listOf("-fmodule-map-file=\"${maps.resolve("mybridge.modulemap").absolutePath}\""),
+            layout.moduleVisibilityCompilerOpts(),
         )
     }
 
@@ -149,6 +200,9 @@ class SpmBuildLayoutTest {
         }
         assertFailsWith<SpmBuildLayoutException> {
             layoutOf(SpmBuildSystem.SWIFTBUILD, AppleCompileTarget.iosArm64).builtModules()
+        }
+        assertFailsWith<SpmBuildLayoutException> {
+            layoutOf(SpmBuildSystem.XCODEBUILD, AppleCompileTarget.iosArm64).builtModules()
         }
     }
 }

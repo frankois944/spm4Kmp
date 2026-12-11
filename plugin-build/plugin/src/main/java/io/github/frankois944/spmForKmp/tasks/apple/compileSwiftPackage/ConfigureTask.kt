@@ -21,6 +21,7 @@ internal fun CompileSwiftPackageTask.configureTask(
     val buildSystem = project.resolveBuildSystem(swiftPackageEntry)
     this.buildSystem.set(buildSystem)
     this.cinteropTarget.set(cinteropTarget)
+    this.productName.set(swiftPackageEntry.internalName)
     this.debugMode.set(swiftPackageEntry.debug)
     this.packageSwift.set(packageDirectoriesConfig.spmWorkingDir.resolve(SWIFT_PACKAGE_NAME))
     this.workingDir.set(packageDirectoriesConfig.spmWorkingDir.absolutePath)

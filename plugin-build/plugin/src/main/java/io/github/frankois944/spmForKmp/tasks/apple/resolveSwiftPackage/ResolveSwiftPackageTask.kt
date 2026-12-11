@@ -5,6 +5,8 @@ import io.github.frankois944.spmForKmp.operations.printExecLogs
 import io.github.frankois944.spmForKmp.tasks.utils.SHARED_RESOLVE_ENTRIES
 import io.github.frankois944.spmForKmp.tasks.utils.TaskTracer
 import io.github.frankois944.spmForKmp.tasks.utils.linkSharedResolveEntries
+import io.github.frankois944.spmForKmp.tasks.utils.scratchDirectoriesLinkingSharedResolve
+import io.github.frankois944.spmForKmp.tasks.utils.unlinkSharedResolveEntries
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
@@ -107,6 +109,14 @@ internal abstract class ResolveSwiftPackageTask : DefaultTask() {
     abstract val targetScratchDirs: ListProperty<String>
 
     /**
+     * The scratch directory of the package, set under `xcodebuild` only: no directory in it may
+     * link to the shared resolution, see [scratchDirectoriesLinkingSharedResolve].
+     */
+    @get:Input
+    @get:Optional
+    abstract val unlinkedScratchDir: Property<String>
+
+    /**
      * Whether the package has a remote binary dependency, extracted in [artifactDir].
      */
     @get:Input
@@ -130,7 +140,8 @@ internal abstract class ResolveSwiftPackageTask : DefaultTask() {
         outputs.upToDateWhen {
             isResolved(expectsCheckouts, checkoutDir) &&
                 isResolved(expectsArtifacts, artifactDir) &&
-                sharedResolveLinksExist()
+                sharedResolveLinksExist() &&
+                noSharedResolveLinkLeft()
         }
     }
 
@@ -156,6 +167,9 @@ internal abstract class ResolveSwiftPackageTask : DefaultTask() {
             tracer.trace("linkSharedResolveEntries") {
                 linkTargetScratchDirs()
             }
+            tracer.trace("unlinkSharedResolveEntries") {
+                unlinkScratchDirs()
+            }
         }
         tracer.writeHtmlReport()
     }
@@ -172,6 +186,17 @@ internal abstract class ResolveSwiftPackageTask : DefaultTask() {
             dir.canonicalFile == File(packageScratchDir.get()).canonicalFile ||
                 SHARED_RESOLVE_ENTRIES.all { entry -> dir.resolve(entry).exists() }
         }
+
+    /** Whether xcodebuild can open the package: nothing in the scratch directory links back. */
+    private fun noSharedResolveLinkLeft(): Boolean =
+        unlinkedScratchDir.orNull?.let { scratchDirectoriesLinkingSharedResolve(File(it)).isEmpty() } ?: true
+
+    private fun unlinkScratchDirs() {
+        val scratch = unlinkedScratchDir.orNull?.let(::File) ?: return
+        scratchDirectoriesLinkingSharedResolve(scratch).forEach { dir ->
+            unlinkSharedResolveEntries(targetScratchDir = dir, logger = logger)
+        }
+    }
 
     private fun linkTargetScratchDirs() {
         val shared = File(packageScratchDir.get())

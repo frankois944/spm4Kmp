@@ -77,7 +77,35 @@ public enum class AppleCompileTarget : Serializable {
             macosX64, macosArm64 -> "macosx"
         }
 
-    private fun arch() =
+    /**
+     * The `-destination` to give `xcodebuild`: a generic one, so no simulator or device has to
+     * exist. A generic destination builds every architecture of the platform, which the `ARCHS`
+     * setting then narrows down to [arch].
+     */
+    internal fun xcodeDestination(): String =
+        when (this) {
+            iosArm64 -> "generic/platform=iOS"
+            iosX64, iosSimulatorArm64 -> "generic/platform=iOS Simulator"
+            watchosArm64, watchosArm32 -> "generic/platform=watchOS"
+            watchosX64, watchosSimulatorArm64 -> "generic/platform=watchOS Simulator"
+            tvosArm64 -> "generic/platform=tvOS"
+            tvosX64, tvosSimulatorArm64 -> "generic/platform=tvOS Simulator"
+            macosX64, macosArm64 -> "generic/platform=macOS"
+        }
+
+    /**
+     * The build setting carrying the deployment target, which `xcodebuild` takes in place of the
+     * version `swift build` reads from the triple.
+     */
+    internal fun deploymentTargetSettingName(): String =
+        when (this) {
+            iosX64, iosArm64, iosSimulatorArm64 -> "IPHONEOS_DEPLOYMENT_TARGET"
+            watchosX64, watchosArm64, watchosSimulatorArm64, watchosArm32 -> "WATCHOS_DEPLOYMENT_TARGET"
+            tvosX64, tvosArm64, tvosSimulatorArm64 -> "TVOS_DEPLOYMENT_TARGET"
+            macosX64, macosArm64 -> "MACOSX_DEPLOYMENT_TARGET"
+        }
+
+    internal fun arch() =
         when (this) {
             iosX64 -> "x86_64"
             iosArm64, iosSimulatorArm64 -> "arm64"
