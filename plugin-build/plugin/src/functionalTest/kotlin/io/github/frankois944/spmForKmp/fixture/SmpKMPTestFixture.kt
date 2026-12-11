@@ -8,6 +8,7 @@ import com.autonomousapps.kit.Subproject
 import com.autonomousapps.kit.gradle.Imports
 import com.autonomousapps.kit.gradle.Plugin
 import io.github.frankois944.spmForKmp.config.AppleCompileTarget
+import io.github.frankois944.spmForKmp.utils.TestBuildSystem
 import org.gradle.internal.cc.base.logger
 import org.intellij.lang.annotations.Language
 
@@ -27,7 +28,8 @@ abstract class SmpKMPTestFixture private constructor(
         var minIos: String? = "15.0",
         var minMacos: String? = "12.0",
         var minTvos: String? = "15.0",
-        var minWatchos: String? = "4.0",
+        // The Swift Build engine rejects a deployment target below the SDK's floor, 9.0 on Xcode 27
+        var minWatchos: String? = if (TestBuildSystem.usesSwiftBuildEngine) "9.0" else "4.0",
         var toolsVersion: String = "5.9",
         var packageDependencyPrefix: String? = null,
         var targets: List<AppleCompileTarget> = listOf(AppleCompileTarget.iosSimulatorArm64),

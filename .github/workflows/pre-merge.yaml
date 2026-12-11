@@ -102,15 +102,6 @@ jobs:
           comment: true
           pr_id: ${{ github.event.workflow_run.pull_requests[0].number }}
           include_passed: true
-      - name: SonarQubeScan
-        uses: SonarSource/sonarqube-scan-action@v8
-        with:
-          skipSignatureVerification: true
-          args: >
-            -Dsonar.organization=frankois944
-            -Dsonar.projectKey=frankois944_spm4Kmp
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   # The same tests as above, with the package built by another build system than `native`.
   # The job above stays on Xcode 26 and Kotlin 2.2.20, the plugin's minimum.
@@ -187,3 +178,36 @@ jobs:
         with:
           report_paths: 'plugin-build/plugin/build/test-results/functionalTest/TEST-*.xml'
           check_name: 'Functional tests (${{ matrix.build-system }})'
+
+  # SonarQube analysis with the coverage of both jobs above: the code only xcodebuild runs is
+  # covered by the `gradle (xcodebuild)` job alone. On macOS, like them, so the paths in their
+  # reports are the same as in this checkout.
+  sonar:
+    runs-on: macos-latest
+    needs: [ gradle, build-system ]
+    if: ${{ !cancelled() && needs.gradle.result == 'success' }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Download reports
+        uses: actions/download-artifact@v8
+        with:
+          name: test-pre-merge-report
+          path: plugin-build/plugin/build/reports/
+      - name: Download xcodebuild reports
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: test-pre-merge-report-xcodebuild
+          path: plugin-build/plugin/build/reports-xcodebuild/
+      - name: SonarQubeScan
+        uses: SonarSource/sonarqube-scan-action@v8
+        with:
+          skipSignatureVerification: true
+          args: >
+            -Dsonar.organization=frankois944
+            -Dsonar.projectKey=frankois944_spm4Kmp
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
