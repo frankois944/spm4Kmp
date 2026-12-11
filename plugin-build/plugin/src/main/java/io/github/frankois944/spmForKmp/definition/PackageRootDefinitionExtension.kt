@@ -68,7 +68,7 @@ public abstract class PackageRootDefinitionExtension
         public var minIos: String? = DEFAULT_MIN_IOS_VERSION
 
         /**
-         * The build system SwiftPM compiles the package with.
+         * The build system the package is compiled with.
          *
          * SwiftPM defaults to [SpmBuildSystem.SWIFTBUILD] from Swift 6.4 (Xcode 27) and deprecates
          * [SpmBuildSystem.NATIVE], but the two lay their build directory out differently and the
@@ -77,6 +77,9 @@ public abstract class PackageRootDefinitionExtension
          * Set it to [SpmBuildSystem.SWIFTBUILD] to build with the new engine. It needs a toolchain
          * that understands `swift build --build-system`; on an older one the plugin falls back to
          * `native` and warns.
+         *
+         * Set it to [SpmBuildSystem.XCODEBUILD] to build the package with `xcodebuild`, the way
+         * Xcode does. [swiftBinPath] then only applies to resolving the package.
          *
          * Can also be set for the whole build with the `spmforkmp.buildSystem` Gradle property,
          * which this value overrides.
