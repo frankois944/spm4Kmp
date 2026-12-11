@@ -15,20 +15,30 @@ import java.io.File
 class WatchOSTest : BaseTest() {
     @Test
     fun `build for watchOS`() {
+        // The Swift Build engine (`swiftbuild`, `xcodebuild`) validates the deployment target
+        // against the watchOS SDK, which supports 9.0 and up, and no longer builds armv7k.
+        val swiftBuildEngine = TestBuildSystem.usesSwiftBuildEngine
+        val targets =
+            listOfNotNull(
+                AppleCompileTarget.watchosArm32.takeUnless { swiftBuildEngine },
+                AppleCompileTarget.watchosArm64,
+                AppleCompileTarget.watchosX64,
+                AppleCompileTarget.watchosSimulatorArm64,
+            )
+        // set in the target block itself: it replaces the fixture's configuration, `minWatchos`
+        // included, which leaves the plugin's default of 4.0
+        val minWatchos = if (swiftBuildEngine) "minWatchos = \"9.0\"" else ""
         val fixture =
             SmpKMPTestFixture
                 .builder()
                 .withBuildPath(testProjectDir.root.absolutePath)
-                .withTargets(
-                    AppleCompileTarget.watchosArm32,
-                    AppleCompileTarget.watchosArm64,
-                    AppleCompileTarget.watchosX64,
-                    AppleCompileTarget.watchosSimulatorArm64,
-                ).withRawTargetBlock(
+                .withTargets(*targets.toTypedArray())
+                .withRawTargetBlock(
                     KotlinSource.of(
                         content =
                             """
                             it.swiftPackageConfig(cinteropName = "dummy") {
+                                $minWatchos
                             }
                             """.trimIndent(),
                     ),
@@ -77,8 +87,8 @@ class WatchOSTest : BaseTest() {
                 .builder()
                 .withBuildPath(testProjectDir.root.absolutePath)
                 .withTargets(AppleCompileTarget.watchosSimulatorArm64)
-                // The default (4.0) is kept low for watchosArm32/armv7k, but the `swiftbuild`
-                // build system validates it against the watchOS SDK, which supports 9.0 and up.
+                // The default (4.0) is kept low for watchosArm32/armv7k, but the Swift Build engine
+                // (`swiftbuild`, `xcodebuild`) validates it against the watchOS SDK, 9.0 and up.
                 .withMinWatchOs("9.0")
                 .withRawDependencies(
                     KotlinSource.of(
@@ -113,9 +123,9 @@ class WatchOSTest : BaseTest() {
                 .build()
 
         assertThat(result).task(":library:build").succeeded()
-        if (TestBuildSystem.isSwiftBuild) {
-            // `swiftbuild` copies nothing: the binary stays in its xcframework and the generated
-            // definition points at the slice for this triple.
+        if (TestBuildSystem.usesSwiftBuildEngine) {
+            // Under `swiftbuild` and `xcodebuild`, the binary is read from its xcframework and the
+            // generated definition points at the slice for this triple.
             val definitions =
                 fixture.gradleProject.rootDir
                     .walk()

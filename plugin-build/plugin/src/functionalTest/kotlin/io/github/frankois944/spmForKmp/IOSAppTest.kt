@@ -1,6 +1,7 @@
 package io.github.frankois944.spmForKmp
 
 import io.github.frankois944.spmForKmp.utils.BaseTest
+import io.github.frankois944.spmForKmp.utils.TestBuildSystem
 import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -91,7 +92,13 @@ class IOSAppTest : BaseTest() {
             ProcessBuilder(xcodeBuildCommand)
                 .directory(workDir)
                 .redirectErrorStream(true)
-                .start()
+                .apply {
+                    // The app's build phase runs Gradle on the example: build its package with the
+                    // build system under test too.
+                    TestBuildSystem.gradleValue?.let {
+                        environment()["ORG_GRADLE_PROJECT_spmforkmp.buildSystem"] = it
+                    }
+                }.start()
 
         val xcbeautifyCmd =
             if (isCI) {
