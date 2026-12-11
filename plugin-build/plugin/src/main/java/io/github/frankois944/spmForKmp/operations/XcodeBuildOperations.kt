@@ -4,6 +4,7 @@ import org.gradle.api.logging.Logger
 import org.gradle.process.ExecOperations
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
 
 /**
  * What `xcodebuild` may see of the environment.
@@ -88,7 +89,7 @@ internal fun ExecOperations.archiveStaticLibrary(
             add(output.absolutePath)
             objects.forEach { add(it.absolutePath) }
         }
-    output.delete()
+    Files.deleteIfExists(output.toPath())
     val standardOutput = ByteArrayOutputStream()
     val errorOutput = ByteArrayOutputStream()
     exec {
