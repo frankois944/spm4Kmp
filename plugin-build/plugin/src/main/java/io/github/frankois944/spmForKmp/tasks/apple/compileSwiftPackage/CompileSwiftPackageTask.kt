@@ -9,7 +9,9 @@ import io.github.frankois944.spmForKmp.operations.getSDKPath
 import io.github.frankois944.spmForKmp.operations.printExecLogs
 import io.github.frankois944.spmForKmp.operations.staticLibraryObjects
 import io.github.frankois944.spmForKmp.operations.supportedBuildSystems
+import io.github.frankois944.spmForKmp.operations.xcodeVersionOutput
 import io.github.frankois944.spmForKmp.operations.xcodebuildEnvironment
+import io.github.frankois944.spmForKmp.operations.xcodebuildRequirementsError
 import io.github.frankois944.spmForKmp.tasks.utils.TaskTracer
 import io.github.frankois944.spmForKmp.tasks.utils.linkSharedResolveEntries
 import io.github.frankois944.spmForKmp.tasks.utils.spmBuildLayout
@@ -136,6 +138,14 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
     @get:Input
     @get:Optional
     abstract val toolchain: Property<String>
+
+    /**
+     * The version of the Kotlin Gradle plugin, set under `xcodebuild` only, which needs a recent
+     * one: changing it builds the package again, and checks it again.
+     */
+    @get:Input
+    @get:Optional
+    abstract val kotlinVersion: Property<String>
 
     @get:Inject
     abstract val execOps: ExecOperations
@@ -297,6 +307,19 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
         }
     }
 
+    /** Stops the build when this Kotlin or Xcode is too old for xcodebuild. */
+    private fun checkXcodeBuildRequirements(
+        environment: Map<String, String>,
+        tracer: TaskTracer,
+    ) {
+        tracer.trace("checkRequirements") {
+            xcodebuildRequirementsError(
+                kotlinVersion = kotlinVersion.get(),
+                xcodeVersionOutput = execOps.xcodeVersionOutput(environment, logger),
+            )?.let { throw GradleException(it) }
+        }
+    }
+
     /**
      * Builds the package's scheme with `xcodebuild`, then archives what it built into the static
      * library `swift build` would have linked.
@@ -305,6 +328,8 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
      * the target's scratch directory, which is xcodebuild's derived data directory.
      */
     private fun buildWithXcodebuild(tracer: TaskTracer) {
+        val environment = xcodebuildEnvironment(System.getenv(), toolchain.orNull)
+        checkXcodeBuildRequirements(environment, tracer)
         if (swiftBinPath.isPresent) {
             logger.warn(
                 "spmForKmp: swiftBinPath is not used to build {} with xcodebuild, only to resolve the package.",
@@ -331,7 +356,7 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
                     it.executable = "xcrun"
                     it.workingDir = File(workingDir.get())
                     it.args = args
-                    it.setEnvironment(xcodebuildEnvironment(System.getenv(), toolchain.orNull))
+                    it.setEnvironment(environment)
                     it.standardOutput = standardOutput
                     it.errorOutput = errorOutput
                     it.isIgnoreExitValue = true
@@ -345,7 +370,14 @@ internal abstract class CompileSwiftPackageTask : DefaultTask() {
                     )
                 }
         }
+        archiveXcodebuildObjects(tracer)
+    }
 
+    /**
+     * Archives the objects xcodebuild built into the static library cinterop links: xcodebuild
+     * builds no static library product itself.
+     */
+    private fun archiveXcodebuildObjects(tracer: TaskTracer) {
         tracer.trace("archiveStaticLibrary") {
             val productsDirectory =
                 spmBuildLayout(

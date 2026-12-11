@@ -157,7 +157,7 @@ buildSystem = SpmBuildSystem.SWIFTBUILD
 | --- | --- |
 | `SpmBuildSystem.NATIVE` | The build system SwiftPM used up to Swift 6.3. Deprecated upstream, and the plugin's current default. |
 | `SpmBuildSystem.SWIFTBUILD` | The Swift Build engine, SwiftPM's default from Swift 6.4. |
-| `SpmBuildSystem.XCODEBUILD` | `xcodebuild build` on the package's scheme. The dependencies are still resolved by `swift package resolve`. |
+| `SpmBuildSystem.XCODEBUILD` | `xcodebuild build` on the package's scheme. The dependencies are still resolved by `swift package resolve`. Needs Kotlin 2.4.0 and Xcode 27 or later. |
 
 It can also be set for the whole build, which the DSL value overrides:
 
@@ -175,7 +175,8 @@ spmforkmp.buildSystem=swiftbuild
     [deployment targets](#deployment-targets) must be within what the installed SDK supports, and
     `watchosArm32` cannot be built at all.
 
-    `xcodebuild` (since 1.11.0) shares those two constraints. It builds with the Xcode selected by
+    `xcodebuild` (since 1.11.0) shares those two constraints, and needs Kotlin 2.4.0 and Xcode 27
+    or later: the build stops with an error on older ones. It builds with the Xcode selected by
     `xcode-select` (or `DEVELOPER_DIR`), and with [`toolchain`](#toolchain) when it is set;
     [`swiftBinPath`](#swiftbinpath), [`sharedConfigPath`](#sharedconfigpath) and
     [`sharedSecurityPath`](#sharedsecuritypath) only apply to resolving the package.
