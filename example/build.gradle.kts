@@ -10,6 +10,11 @@ plugins {
 
 val testResources = "${layout.projectDirectory.asFile.path}/../plugin-build/plugin/src/functionalTest/resources"
 
+// Run the example with another build system with `-Pspmforkmp.buildSystem=swiftbuild|xcodebuild`.
+// They lay the scratch directory out differently: https://spmforkmp.eu/usages/buildSystem/
+val spmBuildSystem = providers.gradleProperty("spmforkmp.buildSystem").orNull?.lowercase() ?: "native"
+val nativeIosSharedScratch = "${projectDir.path}/SPM/spmKmpPlugin/nativeIosShared/scratch"
+
 kotlin {
 
     listOf(
@@ -17,14 +22,25 @@ kotlin {
         iosSimulatorArm64(),
     ).forEach { target ->
         target.binaries.getTest("debug").apply {
-            val scratchDir =
-                if (target.name == "iosSimulatorArm64") {
-                    "arm64-apple-ios-simulator"
+            val isSimulator = target.name == "iosSimulatorArm64"
+            // where the dynamic frameworks of the package are built
+            val productsDir =
+                when (spmBuildSystem) {
+                    "swiftbuild", "xcodebuild" -> {
+                        val root = if (spmBuildSystem == "xcodebuild") "Build" else "out"
+                        val sdk = if (isSimulator) "iphonesimulator" else "iphoneos"
+                        "$nativeIosSharedScratch/${target.name}/$root/Products/Release-$sdk"
+                    }
+                    else -> "$nativeIosSharedScratch/${if (isSimulator) "arm64-apple-ios-simulator" else "arm64-apple-ios"}/release"
+                }
+            val artifactsDir =
+                if (spmBuildSystem == "native") {
+                    "$nativeIosSharedScratch/artifacts"
                 } else {
-                    "arm64-apple-ios"
+                    "$nativeIosSharedScratch/shared/artifacts"
                 }
             val artifactDir =
-                if (target.name == "iosSimulatorArm64") {
+                if (isSimulator) {
                     "ios-arm64_x86_64-simulator"
                 } else {
                     "ios-arm64"
@@ -32,8 +48,8 @@ kotlin {
             linkerOpts +=
                 listOf(
                     "-rpath",
-                    "${projectDir.path}/SPM/spmKmpPlugin/nativeIosShared/scratch/$scratchDir/release/",
-                    "-L${projectDir.path}/SPM/spmKmpPlugin/nativeIosShared/scratch/artifacts/nativeiosshared/HevSocks5Tunnel/HevSocks5Tunnel.xcframework/$artifactDir/",
+                    "$productsDir/",
+                    "-L$artifactsDir/nativeiosshared/HevSocks5Tunnel/HevSocks5Tunnel.xcframework/$artifactDir/",
                     "-lhev-socks5-tunnel",
                 )
             freeCompilerArgs +=
@@ -193,5 +209,15 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
         }
+    }
+}
+
+// A Kotlin/Native test executable cannot reach the resources of a package (`Bundle.module`) built
+// by the Swift Build engine, as the accessor it generates has no fallback to the build directory:
+// https://spmforkmp.eu/usages/buildSystem/#requirements-of-the-swift-build-engine
+if (spmBuildSystem != "native") {
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+        filter.excludeTestsMatching("com.example.IosTest.getResourceFromPackageTest")
+        filter.excludeTestsMatching("com.example.IosTest.getFileContentFromBridgeTest")
     }
 }

@@ -34,6 +34,7 @@ From the repo root:
 ```
 
 - `check` on the plugin runs `detektMain` (Detekt with type resolution), not plain `detekt`. `maxIssues: 0` — any Detekt finding fails the build. ktlint has `ignoreFailures = true`, so run `reformatAll` rather than relying on it to fail. Config: `config/detekt/detekt.yml`.
+- Run the functional suite against another build system with `-Pspmforkmp.testBuildSystem=swiftbuild|xcodebuild` (the fixture writes `spmforkmp.buildSystem` into each test project); `utils/TestBuildSystem` gives tests the matching paths. The example takes `-Pspmforkmp.buildSystem=…` directly.
 - Functional tests run under JUnit 5 with JaCoCo instrumentation of the plugin-under-test classpath (workaround for gradle/gradle#1465, see `plugin-build/plugin/build.gradle.kts`). Pass `-PdisableFix=true` to skip it.
 - Snapshot publishing: `./gradlew publishSnapshot -Psnapshot` (needs `GRADLE_PUBLISH_KEY`/`GRADLE_PUBLISH_SECRET`). Release publishing is triggered by pushing a git tag.
 
@@ -53,10 +54,10 @@ Entries are merged by `internalName` (the cinterop name), so several targets can
 Per package:
 1. `generateSwiftPackage` — writes `Package.swift` from the DSL (`manifest/`)
 2. `generateRegistryFilePackage` — Swift package registry config
-3. `resolveSwiftPackage` — `swift package resolve`; owns `scratch/artifacts` and `scratch/checkouts`
+3. `resolveSwiftPackage` — `swift package resolve`; owns `scratch/artifacts` and `scratch/checkouts`, and the per-target links to them (`swiftbuild`). xcodebuild opens the whole package directory and breaks on such links, so under `xcodebuild` this task removes any left in `scratch/`
 
 Per Apple target:
-4. `compileSwiftPackage` — `swift build` for one triple; owns only `scratch/<triple>/<mode>`
+4. `compileSwiftPackage` — builds one target with the selected `SpmBuildSystem`: `swift build --build-system native|swiftbuild`, or `xcodebuild` followed by a `libtool` archive of the per-target `.o` files. Owns only that target's products (`SpmBuildLayout.compileOutputDirectories()`)
 5. `CopyPackageResources` — bundles resources into the app
 6. `generateCInteropDefinition` — writes `.def` files consumed by Kotlin's `CInteropProcess`
 
