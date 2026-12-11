@@ -112,8 +112,8 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
-  # The same tests as above, with the package built by another build system than `native`,
-  # on the oldest Xcode and Kotlin it supports.
+  # The same tests as above, with the package built by another build system than `native`.
+  # The job above stays on Xcode 26 and Kotlin 2.2.20, the plugin's minimum.
   build-system:
     name: gradle (${{ matrix.build-system }})
     runs-on: ${{ matrix.runner }}
@@ -121,7 +121,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # xcodebuild needs Kotlin 2.4 and Xcode 27, see docs/usages/buildSystem.md
+          # xcodebuild needs Kotlin 2.4 (operations/XcodeBuildRequirements.kt), tested on Xcode 27
           - build-system: xcodebuild
             runner: xcode-27
             xcode: '27.2'

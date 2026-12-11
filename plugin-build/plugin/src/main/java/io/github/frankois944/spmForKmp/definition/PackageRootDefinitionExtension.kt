@@ -79,8 +79,8 @@ public abstract class PackageRootDefinitionExtension
          * `native` and warns.
          *
          * Set it to [SpmBuildSystem.XCODEBUILD] to build the package with `xcodebuild`, the way
-         * Xcode does. It needs Kotlin 2.4.0 and Xcode 27 or later. [swiftBinPath] then only applies
-         * to resolving the package.
+         * Xcode does. It needs Kotlin 2.4.0 or later. [swiftBinPath] then only applies to resolving
+         * the package.
          *
          * Can also be set for the whole build with the `spmforkmp.buildSystem` Gradle property,
          * which this value overrides.
