@@ -33,9 +33,9 @@ internal val SHARED_RESOLVE_ENTRIES: List<String> =
 /**
  * Where the dependencies are resolved into.
  *
- * `native` resolves and builds in the same directory; `swiftbuild` cannot, see
+ * `native` resolves and builds in the same directory; `swiftbuild` and `xcodebuild` cannot, see
  * [targetScratchDirectory], so the resolution moves to a directory of its own that every target
- * links to.
+ * links to — or, for `xcodebuild`, reads in place through `-clonedSourcePackagesDirPath`.
  */
 internal fun sharedResolveDirectory(
     buildSystem: SpmBuildSystem,
@@ -43,7 +43,7 @@ internal fun sharedResolveDirectory(
 ): File =
     when (buildSystem) {
         SpmBuildSystem.NATIVE -> packageScratchDir
-        SpmBuildSystem.SWIFTBUILD -> packageScratchDir.resolve(SHARED_RESOLVE_DIR_NAME)
+        SpmBuildSystem.SWIFTBUILD, SpmBuildSystem.XCODEBUILD -> packageScratchDir.resolve(SHARED_RESOLVE_DIR_NAME)
     }
 
 /**
@@ -57,6 +57,9 @@ internal fun sharedResolveDirectory(
  *
  * Splitting it also keeps the builds parallel: SwiftPM takes an exclusive lock on the scratch
  * directory, so targets sharing one are serialised even when Gradle runs their tasks at once.
+ *
+ * `xcodebuild` runs the same engine and leaves the architecture out of its paths in the same way,
+ * under `Build/Products/<Config>[-<sdk>]`: the per-target directory is its derived data path.
  */
 internal fun targetScratchDirectory(
     buildSystem: SpmBuildSystem,
@@ -65,13 +68,15 @@ internal fun targetScratchDirectory(
 ): File =
     when (buildSystem) {
         SpmBuildSystem.NATIVE -> packageScratchDir
-        SpmBuildSystem.SWIFTBUILD -> packageScratchDir.resolve(target.name)
+        SpmBuildSystem.SWIFTBUILD, SpmBuildSystem.XCODEBUILD -> packageScratchDir.resolve(target.name)
     }
 
 /**
  * Points a per-target scratch directory at the shared resolution.
  *
- * Does nothing when the two are the same directory, which is the case for `native`.
+ * Does nothing when the two are the same directory, which is the case for `native`. Not used for
+ * `xcodebuild`, which is given the shared resolution directly and cannot work with these links
+ * around, see [scratchDirectoriesLinkingSharedResolve].
  */
 internal fun linkSharedResolveEntries(
     targetScratchDir: File,
@@ -92,5 +97,40 @@ internal fun linkSharedResolveEntries(
         }
         logger.debug("Link {} to the shared resolve directory {}", link, destination)
         Files.createSymbolicLink(link, destination)
+    }
+}
+
+/**
+ * The directories of [packageScratchDir] holding a link made by [linkSharedResolveEntries].
+ *
+ * xcodebuild opens the whole package directory, scratch directory included. Through such a link
+ * it finds the checkouts a second time, as packages of their own, and builds another graph, where
+ * the modules of the dependencies are missing. `swiftbuild` leaves these links behind when the
+ * build system is switched to `xcodebuild`, in its own target directories but also in those of
+ * targets since removed, so the whole scratch directory is searched.
+ */
+internal fun scratchDirectoriesLinkingSharedResolve(packageScratchDir: File): List<File> =
+    packageScratchDir
+        .listFiles()
+        .orEmpty()
+        .filter { dir ->
+            dir.isDirectory &&
+                SHARED_RESOLVE_ENTRIES.any { entry -> Files.isSymbolicLink(dir.resolve(entry).toPath()) }
+        }.sortedBy { it.name }
+
+/**
+ * Removes the links [linkSharedResolveEntries] made in [targetScratchDir], leaving anything else
+ * in place.
+ */
+internal fun unlinkSharedResolveEntries(
+    targetScratchDir: File,
+    logger: Logger,
+) {
+    SHARED_RESOLVE_ENTRIES.forEach { entry ->
+        val link = targetScratchDir.resolve(entry).toPath()
+        if (Files.isSymbolicLink(link)) {
+            logger.debug("Remove {}, a link to the shared resolve directory xcodebuild cannot open", link)
+            Files.delete(link)
+        }
     }
 }

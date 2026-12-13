@@ -27,6 +27,9 @@ internal data class BuiltModule(
  * directory per module with its module map and generated headers inside it, while `swiftbuild`
  * writes a single `out/Products/<Config>[-<sdk>]` directory holding only the linked products,
  * and puts the module maps and generated headers under `out/Intermediates.noindex`.
+ *
+ * `xcodebuild` runs the same engine as `swiftbuild` and lays its derived data out the same way,
+ * under `Build/` rather than `out/`.
  */
 internal sealed interface SpmBuildLayout {
     /** The directory holding `lib<Product>.a`, the resource bundles and the built frameworks. */
@@ -61,7 +64,8 @@ internal fun spmBuildLayout(
 ): SpmBuildLayout =
     when (buildSystem) {
         SpmBuildSystem.NATIVE -> NativeBuildLayout(packageScratchDir, target, buildMode)
-        SpmBuildSystem.SWIFTBUILD -> SwiftBuildLayout(packageScratchDir, target, buildMode)
+        SpmBuildSystem.SWIFTBUILD -> SwiftBuildLayout(packageScratchDir, target, buildMode, SWIFTBUILD_ROOT)
+        SpmBuildSystem.XCODEBUILD -> SwiftBuildLayout(packageScratchDir, target, buildMode, XCODEBUILD_ROOT)
     }
 
 private val nativeModuleMapCandidates =
@@ -110,10 +114,19 @@ internal class NativeBuildLayout(
     override fun compileOutputDirectories(): List<File> = listOf(productsDirectory)
 }
 
+/** The directory `swift build --build-system swiftbuild` writes into, inside the scratch directory. */
+private const val SWIFTBUILD_ROOT = "out"
+
+/** The directory `xcodebuild` writes into, inside its derived data directory. */
+private const val XCODEBUILD_ROOT = "Build"
+
 /**
- * `<scratch>/out/...`, one directory per configuration and SDK — the architecture does not appear
- * in any of these paths, so two targets sharing an SDK overwrite each other's products and each
- * needs its own scratch directory.
+ * `<scratch>/<root>/...`, one directory per configuration and SDK — the architecture does not
+ * appear in any of these paths, so two targets sharing an SDK overwrite each other's products and
+ * each needs its own scratch directory.
+ *
+ * [rootDirectoryName] is `out` when SwiftPM drives the Swift Build engine and `Build` when Xcode
+ * does; everything below it is the same.
  *
  * The SDK suffix is omitted for macOS: the products land in `Products/Release`, not
  * `Products/Release-macosx`, and likewise for the generated module maps.
@@ -122,12 +135,13 @@ internal class SwiftBuildLayout(
     packageScratchDir: File,
     private val target: AppleCompileTarget,
     buildMode: String,
+    rootDirectoryName: String,
 ) : SpmBuildLayout {
     private val configurationName: String =
         buildMode.capitalized() +
             if (target.sdk() == MACOS_SDK) "" else "-${target.sdk()}"
 
-    private val outDirectory: File = packageScratchDir.resolve("out")
+    private val outDirectory: File = packageScratchDir.resolve(rootDirectoryName)
 
     override val productsDirectory: File =
         outDirectory
@@ -169,7 +183,7 @@ internal class SwiftBuildLayout(
     }
 
     /**
-     * `swiftbuild` writes `<Module>.modulemap`, which clang never picks up from an include path,
+     * Swift Build writes `<Module>.modulemap`, which clang never picks up from an include path,
      * so every module map is passed explicitly — including the dependencies', which the bridge
      * imports transitively.
      */

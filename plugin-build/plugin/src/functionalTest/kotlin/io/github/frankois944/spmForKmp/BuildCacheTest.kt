@@ -341,11 +341,11 @@ class BuildCacheTest : BaseTest() {
         /**
          * Where the resolved dependencies land.
          *
-         * `native` resolves into the scratch directory itself; `swiftbuild` needs a scratch
-         * directory per target, so the resolution moves to one they all share.
+         * `native` resolves into the scratch directory itself; `swiftbuild` and `xcodebuild` need
+         * a scratch directory per target, so the resolution moves to one they all share.
          */
         val RESOLVE_PATH: String
-            get() = if (TestBuildSystem.isSwiftBuild) "$SCRATCH_PATH/shared" else SCRATCH_PATH
+            get() = if (TestBuildSystem.usesSwiftBuildEngine) "$SCRATCH_PATH/shared" else SCRATCH_PATH
         const val RESOLVE_TASK_NAME = "SwiftPackageConfigAppleDummyResolveSwiftPackage"
 
         val STORED_ENTRY = """Stored cache entry for task '(:[^']+)'""".toRegex()
