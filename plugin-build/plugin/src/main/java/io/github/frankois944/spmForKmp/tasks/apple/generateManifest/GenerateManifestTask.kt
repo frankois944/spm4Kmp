@@ -128,7 +128,8 @@ internal abstract class GenerateManifestTask : DefaultTask() {
      *
      * The deprecated `native` build system builds it anyway, so this stays a warning: failing
      * here would break projects that build fine today. `swiftbuild`, which SwiftPM now defaults
-     * to, rejects it — once the plugin builds with it, this becomes an error.
+     * to, rejects it, and so does `xcodebuild` — once the plugin builds with them by default, this
+     * becomes an error.
      *
      * Only the platforms the package actually has a target for are checked. The manifest always
      * declares all four, so checking them all would warn an iOS-only project about watchOS.
@@ -143,7 +144,8 @@ internal abstract class GenerateManifestTask : DefaultTask() {
             if (compareDeploymentVersions(version, floor) < 0) {
                 logger.warn(
                     "spmForKmp: swiftPackageConfig.{} is {}, but the installed {} SDK supports {} and above. " +
-                        "The deprecated `native` build system still accepts it, the `swiftbuild` one does not. " +
+                        "The deprecated `native` build system still accepts it, " +
+                        "`swiftbuild` and `xcodebuild` do not. " +
                         "Raise it to {} to stay buildable.",
                     platform.property,
                     version,

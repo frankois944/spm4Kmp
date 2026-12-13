@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `spmForKmp` is a Gradle plugin (ID `io.github.frankois944.spmForKmp`) that integrates Swift Package Manager dependencies into Kotlin Multiplatform projects targeting Apple platforms, and bridges user Swift code to Kotlin via cinterop. It replaces the deprecated CocoaPods plugin. Docs: https://spmforkmp.eu/
 
-Building and testing requires **macOS with Xcode** (the plugin shells out to `swift`/`xcodebuild`). CI runs on `macos-latest` with Xcode 26 and JDK 21; bytecode targets Java 17.
+Building and testing requires **macOS with Xcode** (the plugin shells out to `swift`/`xcodebuild`). CI runs on `macos-latest` with Xcode 26 and JDK 21; bytecode targets Java 17. The `gradle (xcodebuild)` job runs the example and functional tests with `xcodebuild` on the `xcode-27` runner with Kotlin 2.4.20: `xcodebuild` needs Kotlin 2.4 (`operations/XcodeBuildRequirements.kt`), while `gradle/libs.versions.toml` stays on Kotlin 2.2.20, the plugin's minimum.
 
 ## Repository layout
 
@@ -34,6 +34,7 @@ From the repo root:
 ```
 
 - `check` on the plugin runs `detektMain` (Detekt with type resolution), not plain `detekt`. `maxIssues: 0` — any Detekt finding fails the build. ktlint has `ignoreFailures = true`, so run `reformatAll` rather than relying on it to fail. Config: `config/detekt/detekt.yml`.
+- Run the functional suite against another build system with `-Pspmforkmp.testBuildSystem=swiftbuild|xcodebuild` (the fixture writes `spmforkmp.buildSystem` into each test project); `utils/TestBuildSystem` gives tests the matching paths. The example takes `-Pspmforkmp.buildSystem=…` directly.
 - Functional tests run under JUnit 5 with JaCoCo instrumentation of the plugin-under-test classpath (workaround for gradle/gradle#1465, see `plugin-build/plugin/build.gradle.kts`). Pass `-PdisableFix=true` to skip it.
 - Snapshot publishing: `./gradlew publishSnapshot -Psnapshot` (needs `GRADLE_PUBLISH_KEY`/`GRADLE_PUBLISH_SECRET`). Release publishing is triggered by pushing a git tag.
 
@@ -53,14 +54,16 @@ Entries are merged by `internalName` (the cinterop name), so several targets can
 Per package:
 1. `generateSwiftPackage` — writes `Package.swift` from the DSL (`manifest/`)
 2. `generateRegistryFilePackage` — Swift package registry config
-3. `resolveSwiftPackage` — `swift package resolve`; owns `scratch/artifacts` and `scratch/checkouts`
+3. `resolveSwiftPackage` — `swift package resolve`; owns `scratch/artifacts` and `scratch/checkouts`, and the per-target links to them (`swiftbuild`). xcodebuild opens the whole package directory and breaks on such links, so under `xcodebuild` this task removes any left in `scratch/`
 
 Per Apple target:
-4. `compileSwiftPackage` — `swift build` for one triple; owns only `scratch/<triple>/<mode>`
+4. `compileSwiftPackage` — builds one target with the selected `SpmBuildSystem`: `swift build --build-system native|swiftbuild`, or `xcodebuild` followed by a `libtool` archive of the per-target `.o` files. Owns only that target's products (`SpmBuildLayout.compileOutputDirectories()`)
 5. `CopyPackageResources` — bundles resources into the app
 6. `generateCInteropDefinition` — writes `.def` files consumed by Kotlin's `CInteropProcess`
 
 Plus `generateExportableSwiftPackage` (per package, `mustRunAfter` the compile tasks): the manifest of dependencies the Xcode consumer project must add.
+
+Plus, for targets with a package built by the Swift Build engine (`swiftbuild`/`xcodebuild`), `CopyPackageResourcesTo<Binary><Target>` per Kotlin/Native test binary: copies the test executable and the packages' `*.bundle` into `build/spmKmpPlugin/testBinaries/`, and the test task runs that copy — the engine's `Bundle.module` accessor only looks next to the executable, and writing into the link task's output directory would overlap.
 
 The plugin only configures cinterop tasks it owns (by name or `cinterop<InternalName>` prefix); foreign cinterops are left untouched (`ForeignCinteropTest`). On non-macOS hosts, cinterops get a fake `.def` file instead of the task chain.
 
