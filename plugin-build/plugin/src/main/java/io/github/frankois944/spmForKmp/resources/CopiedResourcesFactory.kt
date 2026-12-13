@@ -45,28 +45,7 @@ internal class CopiedResourcesFactory(
                     add(newFramework)
                 }
         }
-    val bundles: List<File> =
-        buildList {
-            // get all bundle folders from build directory
-            inputBuiltDirectory
-                .listFiles {
-                    it.extension == "bundle"
-                }.let {
-                    addAll(it)
-                }
-            // get all bundles from frameworks
-            inputBuiltDirectory
-                .listFiles {
-                    it.extension == "framework"
-                }.forEach { framework ->
-                    framework
-                        .listFiles {
-                            it.extension == "bundle"
-                        }?.let {
-                            addAll(it)
-                        }
-                }
-        }
+    val bundles: List<File> = findResourceBundles(inputBuiltDirectory)
 
     init {
 

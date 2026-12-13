@@ -5,6 +5,7 @@ import io.github.frankois944.spmForKmp.SWIFT_PACKAGE_NAME
 import io.github.frankois944.spmForKmp.SWIFT_PACKAGE_RESOLVE_NAME
 import io.github.frankois944.spmForKmp.config.AppleCompileTarget
 import io.github.frankois944.spmForKmp.config.PackageDirectoriesConfig
+import io.github.frankois944.spmForKmp.config.SpmBuildSystem
 import io.github.frankois944.spmForKmp.definition.PackageRootDefinitionExtension
 import io.github.frankois944.spmForKmp.definition.SwiftDependency
 import io.github.frankois944.spmForKmp.tasks.utils.getArtifactsDirectory
@@ -20,9 +21,10 @@ internal fun ResolveSwiftPackageTask.configureTask(
     packageDependencies: List<SwiftDependency>,
     targets: List<AppleCompileTarget>,
 ) {
+    val buildSystem = project.resolveBuildSystem(swiftPackageEntry)
     val sharedResolveDir =
         sharedResolveDirectory(
-            buildSystem = project.resolveBuildSystem(swiftPackageEntry),
+            buildSystem = buildSystem,
             packageScratchDir = packageDirectoriesConfig.packageScratchDir,
         )
     this.workingDir.set(packageDirectoriesConfig.spmWorkingDir.absolutePath)
@@ -36,13 +38,24 @@ internal fun ResolveSwiftPackageTask.configureTask(
     this.packageResolveFile.set(packageDirectoriesConfig.spmWorkingDir.resolve(SWIFT_PACKAGE_RESOLVE_NAME))
     this.artifactDir.set(getArtifactsDirectory(sharedResolveDir))
     this.checkoutDir.set(getCheckoutsDirectory(sharedResolveDir))
+    // xcodebuild is given the shared resolution itself, so its targets need no link back to it,
+    // and the links `swiftbuild` left must go
+    this.unlinkedScratchDir.set(
+        packageDirectoriesConfig.packageScratchDir.absolutePath.takeIf {
+            buildSystem == SpmBuildSystem.XCODEBUILD
+        },
+    )
     this.targetScratchDirs.set(
-        targets.map { target ->
-            targetScratchDirectory(
-                buildSystem = swiftPackageEntry.let { project.resolveBuildSystem(it) },
-                packageScratchDir = packageDirectoriesConfig.packageScratchDir,
-                target = target,
-            ).absolutePath
+        if (buildSystem == SpmBuildSystem.XCODEBUILD) {
+            emptyList()
+        } else {
+            targets.map { target ->
+                targetScratchDirectory(
+                    buildSystem = buildSystem,
+                    packageScratchDir = packageDirectoriesConfig.packageScratchDir,
+                    target = target,
+                ).absolutePath
+            }
         },
     )
     this.expectsCheckouts.set(packageDependencies.any { it.isRemoteSourceDependency() })
