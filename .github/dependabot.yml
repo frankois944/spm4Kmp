@@ -10,13 +10,28 @@ updates:
     schedule:
       interval: "weekly"
     rebase-strategy: "disabled"
+    ignore:
+      # testkit 0.21+ is built with Kotlin 2.4 (kotlin-bom 2.4.21) and breaks
+      # compilation while the project is on Kotlin 2.2. Lift when moving to Kotlin 2.4.
+      - dependency-name: "com.autonomousapps.testkit"
+        versions: [">= 0.21"]
   - package-ecosystem: "gradle" # See documentation for possible values
     directory: "plugin-build/" # Location of package manifests
     schedule:
       interval: "weekly"
     rebase-strategy: "disabled"
+    ignore:
+      # testkit 0.21+ is built with Kotlin 2.4 (kotlin-bom 2.4.21) and breaks
+      # compilation while the project is on Kotlin 2.2. Lift when moving to Kotlin 2.4.
+      - dependency-name: "com.autonomousapps.testkit"
+        versions: [">= 0.21"]
   - package-ecosystem: "gradle" # See documentation for possible values
     directory: "plugin-build/plugin/" # Location of package manifests
     schedule:
       interval: "weekly"
     rebase-strategy: "disabled"
+    ignore:
+      # testkit 0.21+ is built with Kotlin 2.4 (kotlin-bom 2.4.21) and breaks
+      # compilation while the project is on Kotlin 2.2. Lift when moving to Kotlin 2.4.
+      - dependency-name: "com.autonomousapps.testkit"
+        versions: [">= 0.21"]
